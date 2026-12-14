@@ -1,0 +1,34 @@
+name: Criar maquina Oracle
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tentar
+  cancel-in-progress: false
+jobs:
+  tentar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tentar criar a maquina
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          SSH_PUB: ${{ secrets.SSH_PUB }}
+        run: |
+          set -o pipefail
+          for v in OCI_CONFIG OCI_KEY SSH_PUB; do test -n "${!v}" || { echo "Falta o segredo $v"; exit 1; }; done
+          mkdir -p ~/.oci ~/.ssh
+          printf '%s\n' "$OCI_CONFIG" > ~/.oci/nexo.json
+          printf '%s\n' "$OCI_KEY" > ~/.oci/nexo_api_key.pem
+          printf '%s\n' "$SSH_PUB" > ~/.ssh/nexo-producao.pub
+          chmod 600 ~/.oci/nexo_api_key.pem ~/.oci/nexo.json
+          # Registro publico: esconde enderecos IP e identificadores da conta.
+          node criar-maquina.mjs tentar 2>&1 | sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}/<IP>/g; s/ocid1\.[A-Za-z0-9._-]+/<id>/g'
